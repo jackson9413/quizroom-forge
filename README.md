@@ -16,7 +16,9 @@ host machine. No accounts, no cloud, no tracking, no API keys.
   becomes the game controller. Nothing to install.
 - **Server-authoritative scoring.** The correct answer never leaves the server while a question
   is open, so nobody can read it out of the network or cheat with dev tools. Only the first answer
-  from a player counts.
+  from a player counts. Points are held back until the question closes, so even the score and the
+  per player breakdown stay dark until the reveal. The results endpoint and both exports redact
+  the answer of every question that has not been revealed yet.
 - **Speed weighted points.** A correct answer is worth the base points scaled by how much time was
   left, consecutive correct answers add a streak bonus, and the fastest correct answer of a
   question earns a first blood bonus.
@@ -127,10 +129,10 @@ embedded in something else.
 | POST | `/api/rooms/<code>/answer` | submit one answer |
 | POST | `/api/rooms/<code>/end` | finish the quiz (host token) |
 | POST | `/api/rooms/<code>/reset` | clear the scores and reshuffle (host token) |
-| GET | `/api/rooms/<code>/results` | standings and the per question breakdown |
+| GET | `/api/rooms/<code>/results` | standings and the per question breakdown, unrevealed answers redacted |
 | GET | `/api/rooms/<code>/export.csv?kind=players` | the players CSV |
-| GET | `/api/rooms/<code>/export.csv?kind=questions` | the questions CSV |
-| GET | `/api/rooms/<code>/export.md` | Markdown recap |
+| GET | `/api/rooms/<code>/export.csv?kind=questions` | the questions CSV, unrevealed answers blank |
+| GET | `/api/rooms/<code>/export.md` | Markdown recap, unrevealed answers withheld |
 | GET | `/api/packs` | the built in packs |
 | GET | `/api/health` | liveness check |
 
@@ -149,7 +151,7 @@ quizroom-forge/
     cli.py        serve, packs and demo commands
     templates/    index, host console and phone client
     static/       style.css and app.js (no build step, no framework)
-  tests/          33 unit and end to end tests
+  tests/          37 unit and end to end tests
   samples/        a custom question file to paste into the host page
 ```
 
@@ -161,7 +163,8 @@ python3 -m unittest discover -s tests -t .
 
 The suite covers the scoring maths, the parser, the shuffle, the standings, the room lifecycle,
 the host token check, the one answer per player rule, the first blood bonus, the automatic close
-of an expired question, the exports and the reset.
+of an expired question, the exports, the reset, and the guarantee that the answer of an open
+question is not served by the state endpoint, the results endpoint or the exports.
 
 ## Design notes
 

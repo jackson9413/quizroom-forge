@@ -1,5 +1,7 @@
 """End to end tests for the quizroom web app."""
 
+import csv
+import json
 import os
 import sys
 import tempfile
@@ -34,6 +36,17 @@ class RoomTests(unittest.TestCase):
 
     def state(self, code):
         response = self.client.get("/api/rooms/" + code)
+        self.assertEqual(response.status_code, 200)
+        return response.get_json()
+
+    def player_state(self, code, player):
+        response = self.client.get(
+            "/api/rooms/" + code,
+            headers={
+                "X-Player-Id": str(player["player_id"]),
+                "X-Player-Token": player["token"],
+            },
+        )
         self.assertEqual(response.status_code, 200)
         return response.get_json()
 
@@ -127,20 +140,44 @@ class RoomTests(unittest.TestCase):
         player = self.join(room["code"], "Ann")
         headers = self.start(room)
         self.answer(room, player, self.correct_index(room["code"]))
+        self.advance(room, headers)
         state = self.state(room["code"])
         self.assertEqual(len(state["leaderboard"]), 1)
         self.assertGreater(state["leaderboard"][0]["score"], 0)
         self.assertEqual(state["leaderboard"][0]["correct"], 1)
+
+    def test_nothing_is_scored_while_the_question_is_open(self):
+        room = self.make_room()
+        player = self.join(room["code"], "Ann")
+        self.start(room)
+        self.answer(room, player, self.correct_index(room["code"]))
+        state = self.state(room["code"])
+        self.assertEqual(state["status"], "question")
+        self.assertEqual(state["leaderboard"][0]["score"], 0)
+        self.assertEqual(state["leaderboard"][0]["correct"], 0)
+        mine = self.player_state(room["code"], player)
+        self.assertEqual(mine["me"]["points"], 0)
+        self.assertTrue(mine["me"]["answered"])
 
     def test_answering_twice_does_not_score_twice(self):
         room = self.make_room()
         player = self.join(room["code"], "Ann")
         headers = self.start(room)
         self.answer(room, player, self.correct_index(room["code"]))
-        first = self.state(room["code"])["leaderboard"][0]["score"]
         self.answer(room, player, self.wrong_index(room["code"]))
-        second = self.state(room["code"])["leaderboard"][0]["score"]
-        self.assertEqual(first, second)
+        self.advance(room, headers)
+        state = self.state(room["code"])
+        self.assertEqual(state["leaderboard"][0]["correct"], 1)
+        self.assertEqual(state["leaderboard"][0]["wrong"], 0)
+        single = self.make_room()
+        other = self.join(single["code"], "Bo")
+        single_headers = self.start(single)
+        self.answer(single, other, self.correct_index(single["code"]))
+        self.advance(single, single_headers)
+        self.assertEqual(
+            state["leaderboard"][0]["score"],
+            self.state(single["code"])["leaderboard"][0]["score"],
+        )
 
     def test_a_wrong_answer_breaks_the_streak(self):
         room = self.make_room()
@@ -151,6 +188,7 @@ class RoomTests(unittest.TestCase):
         self.advance(room, headers)
         self.assertEqual(self.state(room["code"])["status"], "question")
         self.answer(room, player, self.wrong_index(room["code"], 2))
+        self.advance(room, headers)
         state = self.state(room["code"])
         self.assertEqual(state["leaderboard"][0]["wrong"], 1)
         self.assertEqual(state["leaderboard"][0]["streak"], 0)
@@ -221,6 +259,62 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(state["status"], "lobby")
         self.assertEqual(state["round"], 2)
         self.assertEqual(state["leaderboard"][0]["score"], 0)
+
+    def test_the_answer_key_is_not_served_while_a_question_is_open(self):
+        room = self.make_room()
+        headers = self.start(room)
+        correct = self.correct_index(room["code"])
+        conn = dbmod.connect(self.database)
+        row = conn.execute(
+            "SELECT choices FROM questions WHERE room_code = ? AND qno = 1", (room["code"],)
+        ).fetchone()
+        conn.close()
+        answer_text = json.loads(row["choices"])[correct]
+        results = self.client.get("/api/rooms/" + room["code"] + "/results").get_json()
+        for item in results["questions"]:
+            self.assertFalse(item["revealed"])
+            self.assertIsNone(item["correct_index"])
+            self.assertEqual(item["correct_text"], "")
+            self.assertEqual(item["explanation"], "")
+            self.assertEqual(item["correct"], 0)
+            self.assertEqual(item["answered"], 0)
+            self.assertEqual(item["distribution"], [])
+        markdown = self.client.get(
+            "/api/rooms/" + room["code"] + "/export.md"
+        ).get_data(as_text=True)
+        self.assertNotIn("- Correct answer:", markdown)
+        csv_text = self.client.get(
+            "/api/rooms/" + room["code"] + "/export.csv?kind=questions"
+        ).get_data(as_text=True)
+        rows = list(csv.reader(csv_text.splitlines()))
+        self.assertEqual(len(rows[0]), 6)
+        for row in rows[1:]:
+            self.assertEqual(row[2], "")
+        state = self.state(room["code"])
+        self.assertNotIn("correct_index", state["question"])
+        self.assertNotIn("correct_index", json.dumps(state))
+
+    def test_the_answer_key_is_served_once_the_question_is_closed(self):
+        room = self.make_room()
+        headers = self.start(room)
+        self.advance(room, headers)
+        results = self.client.get("/api/rooms/" + room["code"] + "/results").get_json()
+        first = results["questions"][0]
+        self.assertTrue(first["revealed"])
+        self.assertIsNotNone(first["correct_index"])
+        self.assertTrue(first["correct_text"])
+        state = self.state(room["code"])
+        self.assertIn("correct_index", state["question"])
+
+    def test_the_future_questions_stay_hidden_during_the_quiz(self):
+        room = self.make_room()
+        headers = self.start(room)
+        self.advance(room, headers)
+        results = self.client.get("/api/rooms/" + room["code"] + "/results").get_json()
+        self.assertTrue(results["questions"][0]["revealed"])
+        for item in results["questions"][1:]:
+            self.assertFalse(item["revealed"])
+            self.assertIsNone(item["correct_index"])
 
     def test_the_pages_render(self):
         room = self.make_room()

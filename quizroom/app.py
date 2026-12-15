@@ -113,41 +113,82 @@ def _player_view(conn, room, player_id):
         if answer is not None:
             view["answered"] = True
             view["choice"] = int(answer["choice_index"])
-            view["points"] = int(answer["points"]) + int(answer["bonus"])
+            if room["status"] != "question":
+                view["points"] = int(answer["points"]) + int(answer["bonus"])
     return view
 
 
-def _results(conn, room):
-    """Standings plus a per question breakdown for the results screen."""
-    questions = conn.execute(
-        "SELECT * FROM questions WHERE room_code = ? ORDER BY qno", (room["code"],)
-    ).fetchall()
+def _standings(conn, room):
+    """The final table, safe to show to anybody."""
     players = conn.execute(
         "SELECT * FROM players WHERE room_code = ? ORDER BY id", (room["code"],)
+    ).fetchall()
+    return {
+        "title": room["title"],
+        "code": room["code"],
+        "round": int(room["round_no"]),
+        "standings": engine.build_standings(players),
+    }
+
+
+def _revealed_qno(conn, room):
+    """The number of the last question the room has already answered.
+
+    A question is only revealed once it has been closed, so the answer of an
+    open question never leaves the server.  While the quiz is running the
+    number is the one before the question that is open right now.
+    """
+    if not room["current_qid"]:
+        return 0
+    row = conn.execute(
+        "SELECT qno FROM questions WHERE id = ?", (room["current_qid"],)
+    ).fetchone()
+    if row is None:
+        return 0
+    current = int(row["qno"])
+    if room["status"] == "question":
+        return current - 1
+    return current
+
+
+def _results(conn, room):
+    """Standings plus a per question breakdown for the results screen.
+
+    The correct answer of a question is only ever included once that question
+    has been closed, so the key of an open question stays on the server.
+    """
+    revealed_upto = _revealed_qno(conn, room)
+    questions = conn.execute(
+        "SELECT * FROM questions WHERE room_code = ? ORDER BY qno", (room["code"],)
     ).fetchall()
     breakdown = []
     for question in questions:
         choices = _choices(question)
         counts = _tally(conn, question["id"], len(choices))
         correct_index = int(question["correct_index"])
-        correct_text = choices[correct_index] if correct_index < len(choices) else ""
-        breakdown.append({
+        revealed = int(question["qno"]) <= revealed_upto
+        item = {
             "index": int(question["qno"]),
             "prompt": question["prompt"],
-            "correct_index": correct_index,
-            "correct_text": correct_text,
-            "explanation": question["explanation"],
-            "distribution": counts,
-            "answered": sum(counts),
-            "correct": counts[correct_index] if correct_index < len(counts) else 0,
-        })
-    return {
-        "title": room["title"],
-        "code": room["code"],
-        "round": int(room["round_no"]),
-        "standings": engine.build_standings(players),
-        "questions": breakdown,
-    }
+            "revealed": revealed,
+            "answered": 0,
+            "correct": 0,
+            "distribution": [],
+            "correct_index": None,
+            "correct_text": "",
+            "explanation": "",
+        }
+        if revealed:
+            item["answered"] = sum(counts)
+            item["correct"] = counts[correct_index] if correct_index < len(counts) else 0
+            item["distribution"] = counts
+            item["correct_index"] = correct_index
+            item["correct_text"] = choices[correct_index] if correct_index < len(choices) else ""
+            item["explanation"] = question["explanation"]
+        breakdown.append(item)
+    payload = _standings(conn, room)
+    payload["questions"] = breakdown
+    return payload
 
 
 def _state(conn, room, viewer):
@@ -269,13 +310,38 @@ def _start_question(conn, room, qno):
     return _room(conn, room["code"])
 
 
-def _finalize_question(conn, room):
-    """Close a question, award the first blood bonus and show the answer."""
-    qid = room["current_qid"]
-    if not qid:
-        return room
+def _apply_scores(conn, room, qid):
+    """Move the points of a closed question onto the players.
+
+    The points are only applied once the question closes, so nothing about
+    the open question reaches a phone before the reveal.
+    """
+    rows = conn.execute(
+        "SELECT * FROM answers WHERE room_code = ? AND qid = ? ORDER BY id",
+        (room["code"], qid),
+    ).fetchall()
+    for row in rows:
+        player = conn.execute(
+            "SELECT * FROM players WHERE id = ?", (row["player_id"],)
+        ).fetchone()
+        if player is None:
+            continue
+        correct = int(row["correct"])
+        streak_after = int(player["streak"]) + 1 if correct else 0
+        conn.execute(
+            "UPDATE players SET score = score + ?, streak = ?, best_streak = ?, correct = correct + ?, wrong = wrong + ? WHERE id = ?",
+            (
+                int(row["points"]),
+                streak_after,
+                max(int(player["best_streak"]), streak_after),
+                1 if correct else 0,
+                0 if correct else 1,
+                row["player_id"],
+            ),
+        )
     fastest = conn.execute(
-        "SELECT * FROM answers WHERE room_code = ? AND qid = ? AND correct = 1 AND bonus = 0 ORDER BY ms_taken ASC, id ASC LIMIT 1",
+        "SELECT * FROM answers WHERE room_code = ? AND qid = ? AND correct = 1 AND bonus = 0 "
+        "ORDER BY ms_taken ASC, id ASC LIMIT 1",
         (room["code"], qid),
     ).fetchone()
     if fastest is not None:
@@ -285,12 +351,21 @@ def _finalize_question(conn, room):
         )
         conn.execute(
             "UPDATE players SET score = score + ? WHERE id = ?",
-            (engine.FIRST_BLOOD_BONUS, fastest["id"]),
+            (engine.FIRST_BLOOD_BONUS, fastest["player_id"]),
         )
-    conn.execute(
-        "UPDATE rooms SET status = ?, updated_ms = ? WHERE code = ?",
-        ("feedback", engine.now_ms(), room["code"]),
-    )
+
+
+def _finalize_question(conn, room):
+    """Close a question, apply its scores and show the answer."""
+    qid = room["current_qid"]
+    if not qid:
+        return room
+    claimed = conn.execute(
+        "UPDATE rooms SET status = ?, updated_ms = ? WHERE code = ? AND status = ?",
+        ("feedback", engine.now_ms(), room["code"], "question"),
+    ).rowcount
+    if claimed:
+        _apply_scores(conn, room, qid)
     conn.commit()
     return _room(conn, room["code"])
 
@@ -511,7 +586,7 @@ def create_app(database=None):
             (room["code"], question["id"], player_id),
         ).fetchone()
         if existing is not None:
-            return jsonify({"ok": True, "locked": True, "points": int(existing["points"])})
+            return jsonify({"ok": True, "locked": True})
         now = engine.now_ms()
         deadline = int(room["deadline_ms"] or 0)
         if deadline and now > deadline:
@@ -528,17 +603,6 @@ def create_app(database=None):
             "INSERT INTO answers (room_code, qid, player_id, choice_index, correct, ms_taken, points, bonus, answered_ms) VALUES (?,?,?,?,?,?,?,?,?)",
             (room["code"], question["id"], player_id, choice, is_correct, ms_taken, points, 0, now),
         )
-        conn.execute(
-            "UPDATE players SET score = score + ?, streak = ?, best_streak = ?, correct = correct + ?, wrong = wrong + ? WHERE id = ?",
-            (
-                points,
-                streak_after,
-                max(int(player["best_streak"]), streak_after),
-                1 if is_correct else 0,
-                0 if is_correct else 1,
-                player_id,
-            ),
-        )
         conn.commit()
         return jsonify({"ok": True, "locked": True})
 
@@ -548,6 +612,8 @@ def create_app(database=None):
         room, error = _require_host(conn, code)
         if error:
             return error
+        if room["status"] == "question":
+            room = _finalize_question(conn, room)
         conn.execute(
             "UPDATE rooms SET status = ?, updated_ms = ? WHERE code = ?",
             ("results", engine.now_ms(), room["code"]),
@@ -672,10 +738,13 @@ def create_app(database=None):
             lines.append("")
             lines.append("### " + str(item["index"]) + ". " + item["prompt"])
             lines.append("")
-            lines.append("- Correct answer: " + item["correct_text"])
-            lines.append("- Answered by " + str(item["answered"]) + " players, " + str(item["correct"]) + " correct")
-            if item["explanation"]:
-                lines.append("- Note: " + item["explanation"])
+            if item["revealed"]:
+                lines.append("- Correct answer: " + item["correct_text"])
+                lines.append("- Answered by " + str(item["answered"]) + " players, " + str(item["correct"]) + " correct")
+                if item["explanation"]:
+                    lines.append("- Note: " + item["explanation"])
+            else:
+                lines.append("- The answer to this question is still hidden")
         body = "\n".join(lines)
         filename = "quizroom-" + room["code"] + "-recap.md"
         return Response(

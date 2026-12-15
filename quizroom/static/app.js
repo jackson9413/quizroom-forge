@@ -243,16 +243,21 @@
       var title = document.createElement("h4");
       title.textContent = "Q" + item.index + ". " + item.prompt;
       var answer = document.createElement("p");
-      answer.textContent = "Correct answer: " + item.correct_text;
       var stats = document.createElement("p");
-      stats.textContent = item.answered + " answered, " + item.correct + " right";
       wrap.appendChild(title);
-      wrap.appendChild(answer);
-      wrap.appendChild(stats);
-      if (item.explanation) {
-        var note = document.createElement("p");
-        note.textContent = item.explanation;
-        wrap.appendChild(note);
+      if (item.revealed) {
+        answer.textContent = "Correct answer: " + item.correct_text;
+        stats.textContent = item.answered + " answered, " + item.correct + " right";
+        wrap.appendChild(answer);
+        wrap.appendChild(stats);
+        if (item.explanation) {
+          var note = document.createElement("p");
+          note.textContent = item.explanation;
+          wrap.appendChild(note);
+        }
+      } else {
+        answer.textContent = "The answer to this question is still hidden";
+        wrap.appendChild(answer);
       }
       box.appendChild(wrap);
     });
