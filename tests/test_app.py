@@ -219,6 +219,27 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(len(bonuses), 2)
         self.assertEqual(sorted(bonuses), [0, 100])
 
+    def test_the_first_blood_bonus_goes_to_the_fastest_correct_player(self):
+        room = self.make_room()
+        first = self.join(room["code"], "Ann")
+        second = self.join(room["code"], "Bo")
+        headers = self.start(room)
+        choice = self.correct_index(room["code"])
+        self.answer(room, first, choice)
+        self.answer(room, second, choice)
+        self.advance(room, headers)
+        state = self.state(room["code"])
+        board = {item["name"]: item for item in state["leaderboard"]}
+        self.assertGreater(board["Ann"]["score"], board["Bo"]["score"])
+        conn = dbmod.connect(self.database)
+        rows = conn.execute(
+            "SELECT player_id, bonus FROM answers WHERE room_code = ?", (room["code"],)
+        ).fetchall()
+        conn.close()
+        winners = [row["player_id"] for row in rows if int(row["bonus"]) > 0]
+        self.assertEqual(len(winners), 1)
+        self.assertEqual(winners[0], first["player_id"])
+
     def test_a_question_closes_itself_when_the_time_is_up(self):
         room = self.make_room()
         headers = self.start(room)
