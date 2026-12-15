@@ -1,0 +1,39 @@
+Q: Which planet in our solar system has the most moons?
+- Jupiter
+- Saturn
+- Neptune
+- Mars
+Answer: Jupiter
+Explain: Jupiter has 95 confirmed moons, more than any other planet.
+
+Q: How many bones are there in an adult human body?
+- 186
+- 206
+- 226
+- 246
+Answer: 206
+Explain: Newborns are born with about 300 bones, many of which fuse during growth.
+
+Q: What does the acronym HTTP stand for?
+- HyperText Transfer Protocol
+- High Throughput Transfer Process
+- Host Transfer Text Protocol
+- Hyperlink Text Transport Proxy
+Answer: 1
+Explain: The answer can also be given as the exact text of the right choice.
+
+Q: Which country has won the most Olympic gold medals in total?
+- China
+- Russia
+- United States
+- Germany
+Answer: United States
+Explain: The United States leads the all time summer Olympic gold medal table.
+
+Q: What is the tallest building in the world?
+- Shanghai Tower
+- One World Trade Center
+- Burj Khalifa
+- Taipei 101
+Answer: Burj Khalifa
+Explain: It stands 828 metres tall in Dubai.

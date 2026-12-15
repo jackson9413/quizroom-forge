@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join a quiz - Quizroom</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-mode="play">
+<header class="topbar">
+  <a class="brand" href="/">Quizroom</a>
+  <nav><a href="/host">Host a quiz</a><a href="/play">Join a quiz</a></nav>
+</header>
+<main class="wrap narrow">
+  <section class="panel" id="join-panel">
+    <h1>Join a quiz</h1>
+    <p class="muted">Ask the host for the six character room code and pick a name that only you will recognise.</p>
+    <form id="join-form" class="form">
+      <label>Room code<input id="room-code-input" type="text" maxlength="6" placeholder="ABC123" autocapitalize="characters" autocomplete="off"></label>
+      <label>Your name<input id="player-name" type="text" maxlength="24" placeholder="Alex" autocomplete="off"></label>
+      <button class="btn btn-primary" type="submit">Join the room</button>
+      <p class="flash" id="join-flash" hidden></p>
+    </form>
+  </section>
+
+  <section class="panel" id="play-panel" hidden>
+    <div class="room-head">
+      <div>
+        <h1 id="play-title">Quiz</h1>
+        <p class="muted" id="play-meta"></p>
+      </div>
+      <div class="scorebox">
+        <span class="score" id="my-score">0</span>
+        <span class="score-label" id="my-name"></span>
+      </div>
+    </div>
+    <p class="flash" id="play-flash" hidden></p>
+    <div id="waiting" class="center-box">
+      <p>You are in. Waiting for the host to start.</p>
+      <p class="muted" id="waiting-players"></p>
+    </div>
+    <div id="question-card" hidden>
+      <div class="timer"><div class="timer-fill" id="timer-fill"></div></div>
+      <p class="muted" id="timer-label"></p>
+      <h2 class="prompt" id="question-prompt"></h2>
+      <div class="choices" id="question-choices"></div>
+      <p class="locked" id="locked-note" hidden>Your answer is locked in. Waiting for the host to close the question.</p>
+    </div>
+    <div id="feedback-card" hidden>
+      <h2 id="feedback-title"></h2>
+      <p id="feedback-text"></p>
+      <p class="points" id="feedback-points"></p>
+      <p class="muted" id="feedback-note"></p>
+      <table class="board" id="play-leaderboard"></table>
+    </div>
+    <div id="results-card" hidden>
+      <h2>Final standings</h2>
+      <table class="board" id="play-results"></table>
+      <p class="muted" id="results-note"></p>
+    </div>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

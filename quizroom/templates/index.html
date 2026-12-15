@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quizroom - run a live quiz from any browser</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-mode="index">
+<header class="topbar">
+  <a class="brand" href="/">Quizroom</a>
+  <nav><a href="/host">Host a quiz</a><a href="/play">Join a quiz</a></nav>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <h1>Run a live quiz from any phone on the same network.</h1>
+    <p class="lede">Quizroom is a local-first quiz host. Create a room, share the six character code, and everyone joins from their own browser. The scoring, the timer and the leaderboard all run on your machine.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="/host">Host a quiz</a>
+      <a class="btn" href="/play">I have a room code</a>
+    </div>
+    <ul class="facts">
+      <li>No accounts and no sign in</li>
+      <li>48 built in questions or paste your own</li>
+      <li>Speed weighted scoring with streaks</li>
+      <li>CSV and Markdown results</li>
+    </ul>
+  </section>
+  <section class="grid">
+    <article class="card">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><strong>Create a room.</strong> Pick a question pack or paste your own questions, then set the time allowed per question.</li>
+        <li><strong>Share the code.</strong> Players open the join link on their phone and type a name.</li>
+        <li><strong>Run the quiz.</strong> You control the pace. Questions are timed, answers are scored on the server and the leaderboard updates live.</li>
+        <li><strong>Review.</strong> Finish with the final standings, a per question breakdown and a CSV export.</li>
+      </ol>
+    </article>
+    <article class="card">
+      <h2>Question packs</h2>
+      <ul class="packs">
+      {% for pack in packs %}
+        <li><span class="pack-title">{{ pack.title }}</span><span class="pack-count">{{ pack.count }}</span><span class="pack-blurb">{{ pack.blurb }}</span></li>
+      {% endfor %}
+      </ul>
+    </article>
+    <article class="card">
+      <h2>Scoring</h2>
+      <ul class="bullets">
+        <li>A correct answer is worth the room base points, scaled between 40 and 100 percent by how much time was left.</li>
+        <li>Consecutive correct answers add 50 points each, capped at five in a row.</li>
+        <li>The fastest correct answer of a question earns a 100 point bonus.</li>
+        <li>Wrong answers score nothing and break the streak.</li>
+      </ul>
+      <p class="muted">The correct answer never reaches a phone until the question is closed, so nobody can read it out of the network.</p>
+    </article>
+  </section>
+</main>
+<footer class="footer">Quizroom runs entirely on your machine: Flask, SQLite and vanilla JavaScript. No API keys, no external calls, no tracking.</footer>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

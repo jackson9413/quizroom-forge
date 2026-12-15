@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Host a quiz - Quizroom</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-mode="host">
+<header class="topbar">
+  <a class="brand" href="/">Quizroom</a>
+  <nav><a href="/host">Host a quiz</a><a href="/play">Join a quiz</a></nav>
+</header>
+<main class="wrap">
+  <section class="panel" id="create-panel">
+    <h1>Host a quiz</h1>
+    <p class="muted">Nothing is sent anywhere. The room, the questions and the scores live in a local SQLite file.</p>
+    <form id="create-form" class="form">
+      <div class="row">
+        <label>Room title<input id="title" type="text" value="Friday Quiz Night"></label>
+        <label>Host name<input id="host-name" type="text" value="Host"></label>
+      </div>
+      <div class="row">
+        <label>Question pack
+          <select id="pack">
+            {% for pack in packs %}
+            <option value="{{ pack.key }}">{{ pack.title }} ({{ pack.count }})</option>
+            {% endfor %}
+            <option value="mixed">Mixed bag (drawn from every pack)</option>
+            <option value="custom">My own questions</option>
+          </select>
+        </label>
+        <label>Mixed bag size<input id="count" type="number" min="3" max="40" value="15"></label>
+      </div>
+      <label id="custom-wrap" hidden>Your own questions
+        <textarea id="custom" rows="9" placeholder="Q: What is the capital of Australia?
+- Sydney
+- Melbourne
+- Canberra
+- Perth
+Answer: 3
+Explain: Canberra was built as a compromise between Sydney and Melbourne."></textarea>
+        <span class="hint">One question per block: a Q line for the prompt, one choice per line starting with a dash, then an Answer line with the number or the text of the right choice. An Explain line is optional and shown after the question.</span>
+      </label>
+      <div class="row">
+        <label>Seconds per question<input id="duration" type="number" min="10" max="120" value="20"></label>
+        <label>Base points<input id="base-points" type="number" min="100" max="5000" step="100" value="1000"></label>
+      </div>
+      <div class="row checks">
+        <label class="check"><input id="shuffle" type="checkbox" checked> Shuffle the choices</label>
+        <label class="check"><input id="late-join" type="checkbox"> Let players join after the quiz starts</label>
+      </div>
+      <button class="btn btn-primary" type="submit">Create room</button>
+      <p class="flash" id="create-flash" hidden></p>
+    </form>
+  </section>
+
+  <section class="panel" id="console-panel" hidden>
+    <div class="room-head">
+      <div>
+        <h1 id="room-title">Quiz room</h1>
+        <p class="muted" id="room-meta"></p>
+      </div>
+      <div class="codebox">
+        <span class="code-label">Room code</span>
+        <span class="code" id="room-code">------</span>
+        <button class="btn btn-small" id="copy-code" type="button">Copy join link</button>
+        <span class="hint" id="join-link"></span>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <div class="controls">
+          <button class="btn btn-primary" id="btn-start" type="button">Start the quiz</button>
+          <button class="btn" id="btn-reveal" type="button">Close the question</button>
+          <button class="btn" id="btn-next" type="button">Next question</button>
+          <button class="btn" id="btn-end" type="button">End the quiz</button>
+          <button class="btn btn-ghost" id="btn-reset" type="button">Play again</button>
+        </div>
+        <p class="status" id="status-line"></p>
+        <div class="card" id="question-card" hidden>
+          <h3 id="question-index"></h3>
+          <p class="prompt" id="question-prompt"></p>
+          <ul class="choices" id="question-choices"></ul>
+          <p class="muted" id="tally-note" hidden></p>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h3>Players in the room</h3>
+          <ul class="players" id="players"></ul>
+        </div>
+        <div class="card">
+          <h3>Leaderboard</h3>
+          <table class="board" id="leaderboard"></table>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="results-card" hidden>
+      <h3>Results</h3>
+      <div class="export">
+        <button class="btn btn-small" id="export-players" type="button">Players CSV</button>
+        <button class="btn btn-small" id="export-questions" type="button">Questions CSV</button>
+        <button class="btn btn-small" id="export-md" type="button">Markdown recap</button>
+      </div>
+      <table class="board" id="results-table"></table>
+      <div id="breakdown"></div>
+    </div>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
